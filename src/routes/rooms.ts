@@ -120,7 +120,7 @@ roomRouter.post('/', async (req, res, next) => {
 
 roomRouter.get('/', async (req, res, next) => {
   try {
-    const snapshot = await rooms.where('participants', 'array-contains', uidOf(req as AuthenticatedRequest)).get();
+    const snapshot = await rooms.where('participants', 'array-contains', uidOf(req as unknown as AuthenticatedRequest)).get();
     const data = snapshot.docs.map((doc) => toResponseRoom(doc.id, doc.data()));
     res.json({ success: true, data });
   } catch (error) {
@@ -142,7 +142,7 @@ roomRouter.get('/:roomId', async (req, res, next) => {
       return;
     }
     const participants = Array.isArray(room?.participants) ? room.participants : [];
-    if (!participants.includes(uidOf(req as AuthenticatedRequest))) {
+    if (!participants.includes(uidOf(req as unknown as AuthenticatedRequest))) {
       res.status(403).json({ success: false, message: 'You are not a participant in this room.', code: 'FORBIDDEN' });
       return;
     }
@@ -161,7 +161,7 @@ roomRouter.post('/join', async (req, res, next) => {
       return;
     }
 
-    const uid = uidOf(req as AuthenticatedRequest);
+    const uid = uidOf(req as unknown as AuthenticatedRequest);
     const matching = await rooms.where('roomCode', '==', roomCode).limit(1).get();
     if (matching.empty) {
       res.status(404).json({ success: false, message: 'Room not found.', code: 'NOT_FOUND' });
@@ -205,7 +205,7 @@ roomRouter.post('/:roomId/leave', async (req, res, next) => {
       return;
     }
 
-    const uid = uidOf(req as AuthenticatedRequest);
+    const uid = uidOf(req as unknown as AuthenticatedRequest);
     const result = await db.runTransaction(async (transaction) => {
       const current = await transaction.get(ref);
       if (!current.exists) return null;
@@ -242,7 +242,7 @@ roomRouter.delete('/:roomId', async (req, res, next) => {
       return;
     }
 
-    const uid = uidOf(req as AuthenticatedRequest);
+    const uid = uidOf(req as unknown as AuthenticatedRequest);
     const room = snapshot.data()!;
     if (room.creatorUid !== uid) {
       res.status(403).json({ success: false, message: 'Only the room creator can delete it.', code: 'FORBIDDEN' });
