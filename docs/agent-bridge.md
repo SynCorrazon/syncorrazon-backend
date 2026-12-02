@@ -16,6 +16,7 @@ Configure these secrets on the backend host. Generate independent random values 
 
 - `AGENT_BRIDGE_CHATGPT_KEY`
 - `AGENT_BRIDGE_THEO_KEY`
+- `AGENT_BRIDGE_HUMAN_UIDS` (comma-separated Firebase Auth UIDs for Aceya and Theo; without this allowlist, human access is denied)
 
 The bridge remains unavailable to agents until both keys are configured. Human access is protected by Firebase Authentication.
 
