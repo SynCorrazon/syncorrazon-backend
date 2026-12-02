@@ -1,3 +1,4 @@
+import { timingSafeEqual } from 'node:crypto';
 import type { NextFunction, Request, Response } from 'express';
 
 export type AgentId = 'chatgpt' | 'theo';
@@ -5,15 +6,16 @@ export interface AgentRequest extends Request { agent: { id: AgentId }; }
 
 export function verifyAgentCredentials(agentId: unknown, suppliedKey: unknown): AgentId | null {
   if (agentId !== 'chatgpt' && agentId !== 'theo') return null;
-  const envKey = agentId === 'chatgpt' ? process.env.AGENT_BRIDGE_CHATGPT_KEY : process.env.AGENT_BRIDGE_THEO_KEY;
-  if (!envKey || typeof suppliedKey !== 'string' || suppliedKey.length < 24) return null;
-  return suppliedKey === envKey ? agentId : null;
+  const expected = agentId === 'chatgpt' ? process.env.AGENT_BRIDGE_CHATGPT_KEY : process.env.AGENT_BRIDGE_THEO_KEY;
+  if (!expected || expected.length < 24 || typeof suppliedKey !== 'string') return null;
+  const providedBuffer = Buffer.from(suppliedKey);
+  const expectedBuffer = Buffer.from(expected);
+  if (providedBuffer.length !== expectedBuffer.length) return null;
+  return timingSafeEqual(providedBuffer, expectedBuffer) ? agentId : null;
 }
 
 export function authenticateAgent(req: Request, res: Response, next: NextFunction): void {
-  const agentId = req.header('x-agent-id');
-  const agentKey = req.header('x-agent-key');
-  const verified = verifyAgentCredentials(agentId, agentKey);
+  const verified = verifyAgentCredentials(req.header('x-agent-id'), req.header('x-agent-key'));
   if (!verified) {
     res.status(401).json({ success: false, message: 'Invalid agent credentials.', code: 'AGENT_UNAUTHORIZED' });
     return;
