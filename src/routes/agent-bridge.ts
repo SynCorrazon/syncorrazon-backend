@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { FieldValue, getFirestore } from 'firebase-admin/firestore';
 import { authenticate, type AuthenticatedRequest } from '../core/middleware/authenticate.js';
-import { authenticateAgent, type AgentRequest } from '../bridge/agent-auth.js';
+import { authenticateAgent, isAllowedBridgeHuman, type AgentRequest } from '../bridge/agent-auth.js';
 import { emitBridgeEvent } from '../bridge/events.js';
 import { AppError } from '../core/errors/custom-errors.js';
 
@@ -87,7 +87,14 @@ async function updateTask(id: string, patch: Record<string, unknown>, updatedBy:
 
 // Human-facing endpoints use Firebase Authentication.
 const human = Router();
-human.use(authenticate);
+human.use(authenticate, (req, res, next) => {
+  const uid = (req as unknown as AuthenticatedRequest).user.uid;
+  if (!isAllowedBridgeHuman(uid)) {
+    res.status(403).json({ success: false, message: 'Your account is not on the Agent Bridge access list.', code: 'FORBIDDEN' });
+    return;
+  }
+  next();
+});
 human.get('/messages', async (req, res, next) => {
   try { const after = Number(req.query.after ?? 0); res.json({ success: true, data: await listMessages(Number.isFinite(after) ? after : 0) }); }
   catch (error) { next(error); }
