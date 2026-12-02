@@ -43,7 +43,7 @@ async function saveMessage(authorId: string, authorName: string, role: 'human' |
 }
 
 async function listMessages(after: number) {
-  const snapshot = await messages.where('createdAt', '>', after).orderBy('createdAt', 'asc').limit(100).get();
+  const snapshot = await messages.where('createdAt', '>=', after).orderBy('createdAt', 'asc').limit(100).get();
   return snapshot.docs.map((doc) => messagePayload(doc.id, doc.data()));
 }
 
