@@ -23,3 +23,8 @@ export function authenticateAgent(req: Request, res: Response, next: NextFunctio
   (req as AgentRequest).agent = { id: verified };
   next();
 }
+
+export function isAllowedBridgeHuman(uid: string): boolean {
+  const allowed = (process.env.AGENT_BRIDGE_HUMAN_UIDS || '').split(',').map((value) => value.trim()).filter(Boolean);
+  return allowed.length > 0 && allowed.includes(uid);
+}
