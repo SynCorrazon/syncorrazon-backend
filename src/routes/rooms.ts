@@ -77,7 +77,7 @@ roomRouter.post('/', async (req, res, next) => {
       return;
     }
 
-    const uid = uidOf(req as AuthenticatedRequest);
+    const uid = uidOf(req as unknown as AuthenticatedRequest);
     const activeRooms = await activeRoomsForUser(uid);
     if (!activeRooms.empty) {
       res.status(400).json({ success: false, message: 'You must leave your active room before creating another.', code: 'BAD_REQUEST' });
@@ -137,6 +137,10 @@ roomRouter.get('/:roomId', async (req, res, next) => {
     }
 
     const room = snapshot.data();
+    if (!room) {
+      res.status(404).json({ success: false, message: 'Room not found.', code: 'NOT_FOUND' });
+      return;
+    }
     const participants = Array.isArray(room?.participants) ? room.participants : [];
     if (!participants.includes(uidOf(req as AuthenticatedRequest))) {
       res.status(403).json({ success: false, message: 'You are not a participant in this room.', code: 'FORBIDDEN' });
@@ -183,7 +187,7 @@ roomRouter.post('/join', async (req, res, next) => {
     });
 
     if ('error' in result) {
-      res.status(result.status).json({ success: false, message: result.error, code: result.status === 404 ? 'NOT_FOUND' : 'BAD_REQUEST' });
+      res.status(result.status ?? 400).json({ success: false, message: result.error, code: result.status === 404 ? 'NOT_FOUND' : 'BAD_REQUEST' });
       return;
     }
 
