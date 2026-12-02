@@ -1,6 +1,6 @@
 import type { NextFunction, Request, Response } from 'express';
 import { getAuth } from 'firebase-admin/auth';
-import '../config/firebase-admin.js';
+import '../../config/firebase-admin.js';
 
 export interface AuthenticatedRequest extends Request {
   user: { uid: string; email?: string; name?: string; picture?: string };
