@@ -3,6 +3,7 @@ import { FieldValue, getFirestore } from 'firebase-admin/firestore';
 import { authenticate, type AuthenticatedRequest } from '../core/middleware/authenticate.js';
 import { authenticateAgent, type AgentRequest } from '../bridge/agent-auth.js';
 import { emitBridgeEvent } from '../bridge/events.js';
+import { AppError } from '../core/errors/custom-errors.js';
 
 export const agentBridgeRouter = Router();
 const db = getFirestore();
@@ -28,7 +29,7 @@ const taskPayload = (id: string, data: FirebaseFirestore.DocumentData) => ({
 
 async function saveMessage(authorId: string, authorName: string, role: 'human' | 'agent', text: string, metadata?: unknown) {
   const clean = text.trim();
-  if (!clean || clean.length > MAX_MESSAGE) throw Object.assign(new Error('Message must contain 1 to 6000 characters.'), { statusCode: 400 });
+  if (!clean || clean.length > MAX_MESSAGE) throw new AppError('Message must contain 1 to 6000 characters.', 400, 'BAD_REQUEST');
   const doc = messages.doc();
   const data = {
     authorId, authorName, role, text: clean,
@@ -52,7 +53,7 @@ async function createTask(input: Record<string, unknown>, createdBy: string) {
   const owner = input.owner;
   const area = input.area;
   if (!title || title.length > 180 || !owners.includes(owner as typeof owners[number]) || !areas.includes(area as typeof areas[number])) {
-    throw Object.assign(new Error('Task requires a title, valid owner (Aceya or Theo), and valid area.'), { statusCode: 400 });
+    throw new AppError('Task requires a title, valid owner (Aceya or Theo), and valid area.', 400, 'BAD_REQUEST');
   }
   const doc = tasks.doc();
   const now = Date.now();
@@ -72,12 +73,12 @@ async function listTasks() {
 async function updateTask(id: string, patch: Record<string, unknown>, updatedBy: string) {
   const ref = tasks.doc(id);
   const snapshot = await ref.get();
-  if (!snapshot.exists) throw Object.assign(new Error('Task not found.'), { statusCode: 404 });
+  if (!snapshot.exists) throw new AppError('Task not found.', 404, 'NOT_FOUND');
   const update: Record<string, unknown> = { updatedAt: Date.now(), updatedBy };
   if (typeof patch.status === 'string' && statuses.includes(patch.status as typeof statuses[number])) update.status = patch.status;
   if (typeof patch.owner === 'string' && owners.includes(patch.owner as typeof owners[number])) update.owner = patch.owner;
   if (typeof patch.description === 'string') update.description = patch.description.trim().slice(0, 3000);
-  if (Object.keys(update).length === 2) throw Object.assign(new Error('No valid task fields supplied.'), { statusCode: 400 });
+  if (Object.keys(update).length === 2) throw new AppError('No valid task fields supplied.', 400, 'BAD_REQUEST');
   await ref.update(update);
   const payload = taskPayload(id, { ...snapshot.data(), ...update });
   emitBridgeEvent('bridge:task', payload);
