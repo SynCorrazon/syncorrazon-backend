@@ -94,7 +94,7 @@ human.get('/messages', async (req, res, next) => {
 });
 human.post('/messages', async (req, res, next) => {
   try {
-    const user = (req as AuthenticatedRequest).user;
+    const user = (req as unknown as AuthenticatedRequest).user;
     const message = await saveMessage(user.uid, user.name || user.email || 'Human teammate', 'human', req.body?.text, req.body?.metadata);
     res.status(201).json({ success: true, data: message });
   } catch (error) { next(error); }
@@ -119,7 +119,7 @@ agent.get('/messages', async (req, res, next) => {
   catch (error) { next(error); }
 });
 agent.post('/messages', async (req, res, next) => {
-  try { const id = (req as AgentRequest).agent.id; const message = await saveMessage(id, id === 'chatgpt' ? 'ChatGPT' : "Theo's agent", 'agent', req.body?.text, req.body?.metadata); res.status(201).json({ success: true, data: message }); }
+  try { const id = (req as unknown as AgentRequest).agent.id; const message = await saveMessage(id, id === 'chatgpt' ? 'ChatGPT' : "Theo's agent", 'agent', req.body?.text, req.body?.metadata); res.status(201).json({ success: true, data: message }); }
   catch (error) { next(error); }
 });
 agent.get('/tasks', async (_req, res, next) => {
