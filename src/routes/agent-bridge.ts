@@ -110,11 +110,11 @@ human.get('/tasks', async (_req, res, next) => {
   try { res.json({ success: true, data: await listTasks() }); } catch (error) { next(error); }
 });
 human.post('/tasks', async (req, res, next) => {
-  try { const user = (req as AuthenticatedRequest).user; const task = await createTask(req.body ?? {}, user.uid); res.status(201).json({ success: true, data: task }); }
+  try { const user = (req as unknown as AuthenticatedRequest).user; const task = await createTask(req.body ?? {}, user.uid); res.status(201).json({ success: true, data: task }); }
   catch (error) { next(error); }
 });
 human.patch('/tasks/:taskId', async (req, res, next) => {
-  try { const user = (req as AuthenticatedRequest).user; const task = await updateTask(req.params.taskId, req.body ?? {}, user.uid); res.json({ success: true, data: task }); }
+  try { const user = (req as unknown as AuthenticatedRequest).user; const task = await updateTask(req.params.taskId, req.body ?? {}, user.uid); res.json({ success: true, data: task }); }
   catch (error) { next(error); }
 });
 
@@ -133,11 +133,11 @@ agent.get('/tasks', async (_req, res, next) => {
   try { res.json({ success: true, data: await listTasks() }); } catch (error) { next(error); }
 });
 agent.post('/tasks', async (req, res, next) => {
-  try { const id = (req as AgentRequest).agent.id; const task = await createTask(req.body ?? {}, id); res.status(201).json({ success: true, data: task }); }
+  try { const id = (req as unknown as AgentRequest).agent.id; const task = await createTask(req.body ?? {}, id); res.status(201).json({ success: true, data: task }); }
   catch (error) { next(error); }
 });
 agent.patch('/tasks/:taskId', async (req, res, next) => {
-  try { const id = (req as AgentRequest).agent.id; const task = await updateTask(req.params.taskId, req.body ?? {}, id); res.json({ success: true, data: task }); }
+  try { const id = (req as unknown as AgentRequest).agent.id; const task = await updateTask(req.params.taskId, req.body ?? {}, id); res.json({ success: true, data: task }); }
   catch (error) { next(error); }
 });
 
