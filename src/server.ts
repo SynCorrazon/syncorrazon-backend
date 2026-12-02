@@ -6,7 +6,7 @@ import app from './app.js';
 import { config } from './config/env.js';
 import { logger } from './utils/logger.js';
 import { setBridgeIO } from './bridge/events.js';
-import { verifyAgentCredentials } from './bridge/agent-auth.js';
+import { isAllowedBridgeHuman, verifyAgentCredentials } from './bridge/agent-auth.js';
 
 const httpServer = createServer(app);
 const allowedOrigins = config.corsOrigin.split(',').map((origin) => origin.trim()).filter(Boolean);
@@ -24,6 +24,10 @@ io.use(async (socket, next) => {
     }
     if (typeof token === 'string' && token.length > 20) {
       const decoded = await getAuth().verifyIdToken(token);
+      if (!isAllowedBridgeHuman(decoded.uid)) {
+        next(new Error('Forbidden: this account is not on the Agent Bridge access list.'));
+        return;
+      }
       socket.data.bridgeActor = { id: decoded.uid, role: 'human' };
       next();
       return;
