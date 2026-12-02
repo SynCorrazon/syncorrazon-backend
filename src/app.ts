@@ -8,6 +8,7 @@ import { requestLogger } from './core/middleware/logger.js';
 import { config } from './config/env.js';
 import { authRouter } from './routes/auth.js';
 import { roomRouter } from './routes/rooms.js';
+import { agentBridgeRouter } from './routes/agent-bridge.js';
 
 const app: Express = express();
 const allowedOrigins = config.corsOrigin.split(',').map((origin) => origin.trim()).filter(Boolean);
@@ -25,6 +26,7 @@ app.get('/health', (_req, res) => {
 
 app.use('/api/v1/auth', authRouter);
 app.use('/api/v1/rooms', roomRouter);
+app.use('/api/v1/agent-bridge', agentBridgeRouter);
 app.use(errorHandler);
 
 export default app;
