@@ -1,6 +1,9 @@
-import { createHash } from 'node:crypto';
+import { createHash, verify as verifySignature } from 'node:crypto';
 import { auth } from '../config/firebase.js';
 import { logger } from '../utils/logger.js';
+
+const FIREBASE_SIGNING_CERTIFICATES_URL =
+  'https://www.googleapis.com/robot/v1/metadata/x509/securetoken@system.gserviceaccount.com';
 
 const decodeJwtSegment = (segment: string): Record<string, unknown> =>
   JSON.parse(Buffer.from(segment, 'base64url').toString('utf8')) as Record<string, unknown>;
@@ -36,6 +39,64 @@ const getFingerprintMatch = (token: string, clientFingerprint: string | null) =>
   const serverFingerprint = createHash('sha256').update(token, 'utf8').digest('hex');
   return serverFingerprint === clientFingerprint?.toLowerCase();
 };
+
+const inspectGoogleSignature = async (token: string): Promise<Record<string, unknown>> => {
+  const parts = token.split('.');
+  if (parts.length !== 3) {
+    return { independentSignatureCheck: 'skipped_invalid_jwt_shape' };
+  }
+
+  try {
+    const header = decodeJwtSegment(parts[0]);
+    const keyId = header.kid;
+    if (header.alg !== 'RS256' || typeof keyId !== 'string' || keyId.length === 0) {
+      return { independentSignatureCheck: 'skipped_invalid_jwt_header' };
+    }
+
+    const response = await fetch(FIREBASE_SIGNING_CERTIFICATES_URL, {
+      signal: AbortSignal.timeout(5000),
+    });
+    if (!response.ok) {
+      return {
+        independentSignatureCheck: 'certificate_fetch_failed',
+        certificateHttpStatus: response.status,
+      };
+    }
+
+    const certificates = (await response.json()) as Record<string, unknown>;
+    const certificate = Object.hasOwn(certificates, keyId) ? certificates[keyId] : undefined;
+    if (typeof certificate !== 'string') {
+      return {
+        independentSignatureCheck: 'key_id_not_found',
+        certificateHttpStatus: response.status,
+      };
+    }
+
+    const signedContent = Buffer.from(`${parts[0]}.${parts[1]}`, 'utf8');
+    const signature = Buffer.from(parts[2], 'base64url');
+    const signatureValid = verifySignature('RSA-SHA256', signedContent, certificate, signature);
+    const cacheControl = response.headers.get('cache-control') ?? '';
+    const maxAge = cacheControl.match(/(?:^|,)\\s*max-age=(\\d+)/i)?.[1];
+
+    return {
+      independentSignatureCheck: 'completed',
+      certificateHttpStatus: response.status,
+      keyIdFound: true,
+      signatureValid,
+      certificateCacheMaxAgeSeconds: maxAge ? Number(maxAge) : null,
+    };
+  } catch (error) {
+    const code =
+      typeof error === 'object' && error !== null && 'code' in error
+        ? String((error as { code: unknown }).code)
+        : null;
+    return {
+      independentSignatureCheck: 'failed',
+      independentSignatureErrorCode: code,
+    };
+  }
+};
+
 import type { AuthRepository } from './auth.repo.js';
 import type { User } from './auth.types.js';
 
@@ -51,8 +112,10 @@ export class AuthService {
       decoded = await auth.verifyIdToken(idToken);
     } catch (error) {
       // Temporary diagnostics: never log the token or either fingerprint.
+      const signatureDiagnostics = await inspectGoogleSignature(idToken);
       logger.warn('Firebase ID token verification failed', {
         ...getTokenMetadata(idToken),
+        ...signatureDiagnostics,
         fingerprintMatches: getFingerprintMatch(idToken, clientFingerprint),
         firebaseErrorCode:
           typeof error === 'object' && error !== null && 'code' in error
