@@ -1,6 +1,8 @@
 import { createHash, verify as verifySignature } from 'node:crypto';
 import { auth } from '../config/firebase.js';
 import { logger } from '../utils/logger.js';
+import type { AuthRepository } from './auth.repo.js';
+import type { User } from './auth.types.js';
 
 const FIREBASE_SIGNING_CERTIFICATES_URL =
   'https://www.googleapis.com/robot/v1/metadata/x509/securetoken@system.gserviceaccount.com';
@@ -76,7 +78,7 @@ const inspectGoogleSignature = async (token: string): Promise<Record<string, unk
     const signature = Buffer.from(parts[2], 'base64url');
     const signatureValid = verifySignature('RSA-SHA256', signedContent, certificate, signature);
     const cacheControl = response.headers.get('cache-control') ?? '';
-    const maxAge = cacheControl.match(/(?:^|,)\\s*max-age=(\\d+)/i)?.[1];
+    const maxAge = cacheControl.match(/(?:^|,)\s*max-age=(\d+)/i)?.[1];
 
     return {
       independentSignatureCheck: 'completed',
@@ -90,15 +92,14 @@ const inspectGoogleSignature = async (token: string): Promise<Record<string, unk
       typeof error === 'object' && error !== null && 'code' in error
         ? String((error as { code: unknown }).code)
         : null;
+    const name = error instanceof Error ? error.name : null;
     return {
       independentSignatureCheck: 'failed',
       independentSignatureErrorCode: code,
+      independentSignatureErrorName: name,
     };
   }
 };
-
-import type { AuthRepository } from './auth.repo.js';
-import type { User } from './auth.types.js';
 
 export class AuthService {
   constructor(private authRepository: AuthRepository) {}
