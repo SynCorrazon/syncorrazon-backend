@@ -15,7 +15,8 @@ export class AuthController {
         throw new BadRequestError('ID token required');
       }
 
-      const user = await this.authService.authenticate(idToken);
+      const clientFingerprint = req.header('x-debug-token-fingerprint') ?? null;
+      const user = await this.authService.authenticate(idToken, clientFingerprint);
 
       res.json({
         success: true,
