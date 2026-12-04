@@ -48,9 +48,72 @@ export class RoomsRepository extends FirestoreRepository<Room, CreateRoomData, P
     );
   }
 
-  async findActiveRoomByUser(uid: string): Promise<Room | null> {
-    const rooms = await this.findByParticipant(uid);
-    return rooms.length > 0 ? rooms[0] : null;
+  async addParticipant(roomId: string, uid: string): Promise<Room | null> {
+    const roomRef = this.collection.doc(roomId);
+    return admin.firestore().runTransaction(async (transaction) => {
+      const snapshot = await transaction.get(roomRef);
+      if (!snapshot.exists) return null;
+
+      const room = this.toEntity(snapshot);
+      if (!room.isActive || room.participants.includes(uid)) return room;
+
+      const participants = [...room.participants, uid];
+      const updatedAt = new Date();
+      transaction.update(roomRef, { participants, updatedAt });
+      return { ...room, participants, updatedAt };
+    });
+  }
+
+  async removeParticipant(roomId: string, uid: string): Promise<Room | null> {
+    const roomRef = this.collection.doc(roomId);
+    return admin.firestore().runTransaction(async (transaction) => {
+      const snapshot = await transaction.get(roomRef);
+      if (!snapshot.exists) return null;
+
+      const room = this.toEntity(snapshot);
+      if (!room.participants.includes(uid)) return room;
+
+      const participants = room.participants.filter((participant) => participant !== uid);
+      const updatedAt = new Date();
+      const isActive = room.isActive && participants.length > 0;
+      transaction.update(roomRef, { participants, isActive, updatedAt });
+      return { ...room, participants, isActive, updatedAt };
+    });
+  }
+
+  async createIfNoActiveRoomOwned(
+    data: CreateRoomDTO & { roomCode: string; creatorUid: string }
+  ): Promise<{ room: Room; created: boolean }> {
+    const db = admin.firestore();
+    const activeRoomsQuery = this.collection
+      .where('creatorUid', '==', data.creatorUid)
+      .where('isActive', '==', true)
+      .limit(1);
+    // Every creation by the same creator reads and writes one lock document.
+    // This prevents two concurrent empty-result queries from creating two rooms.
+    const ownerLockRef = db.collection('activeRoomOwners').doc(data.creatorUid);
+    const newRoomRef = this.collection.doc();
+    const createdAt = new Date();
+    const room: Room = {
+      ...data,
+      id: newRoomRef.id,
+      participants: [data.creatorUid],
+      isActive: true,
+      createdAt,
+      updatedAt: createdAt,
+    };
+
+    return db.runTransaction(async (transaction) => {
+      await transaction.get(ownerLockRef);
+      const activeRooms = await transaction.get(activeRoomsQuery);
+      if (!activeRooms.empty) {
+        return { room: this.toEntity(activeRooms.docs[0]), created: false };
+      }
+
+      transaction.create(newRoomRef, this.toCreateData(data));
+      transaction.set(ownerLockRef, { roomId: newRoomRef.id, updatedAt: createdAt });
+      return { room, created: true };
+    });
   }
 
   async generateUniqueRoomCode(): Promise<string> {

@@ -1,4 +1,9 @@
-import { BadRequestError, ForbiddenError, NotFoundError } from '../core/errors/custom-errors.js';
+import {
+  BadRequestError,
+  ConflictError,
+  ForbiddenError,
+  NotFoundError,
+} from '../core/errors/custom-errors.js';
 import type { RoomsRepository } from './rooms.repo.js';
 import type { Room, CreateRoomDTO, RoomResponse } from './rooms.types.js';
 
@@ -28,23 +33,20 @@ export class RoomsService {
   }
 
   async createRoom(uid: string, data: CreateRoomDTO): Promise<RoomResponse> {
-    // Check if user already has an active room
-    const existingRoom = await this.roomsRepository.findActiveRoomByUser(uid);
-    if (existingRoom) {
-      throw new BadRequestError('User is already in an active room');
-    }
-
-    // Generate unique room code
+    // A creator may own only one active room. Participant memberships do not
+    // prevent a user from joining additional rooms.
     const roomCode = await this.roomsRepository.generateUniqueRoomCode();
-
-    // Create room
-    const room = await this.roomsRepository.create({
+    const result = await this.roomsRepository.createIfNoActiveRoomOwned({
       ...data,
       roomCode,
       creatorUid: uid,
     });
-
-    return this.toResponse(room);
+    if (!result.created) {
+      throw new ConflictError('You already own an active room', {
+        activeRoom: this.toResponse(result.room),
+      });
+    }
+    return this.toResponse(result.room);
   }
 
   async getRoom(roomId: string, uid: string): Promise<RoomResponse> {
@@ -84,19 +86,14 @@ export class RoomsService {
       return this.toResponse(room);
     }
 
-    // Check if user is in another active room
-    const existingRoom = await this.roomsRepository.findActiveRoomByUser(uid);
-    if (existingRoom) {
-      throw new BadRequestError('You are already in another active room');
-    }
-
     // Add user to participants
-    const updatedRoom = await this.roomsRepository.update(room.id, {
-      participants: [...room.participants, uid],
-    });
+    const updatedRoom = await this.roomsRepository.addParticipant(room.id, uid);
 
     if (!updatedRoom) {
       throw new NotFoundError('Failed to update room');
+    }
+    if (!updatedRoom.isActive) {
+      throw new BadRequestError('Room is no longer active');
     }
 
     return this.toResponse(updatedRoom);
@@ -113,16 +110,7 @@ export class RoomsService {
       throw new BadRequestError('You are not in this room');
     }
 
-    // Remove user from participants
-    const updatedParticipants = room.participants.filter((p) => p !== uid);
-
-    // If room is empty after leaving, deactivate it
-    const updates: Partial<Room> = {
-      participants: updatedParticipants,
-      isActive: updatedParticipants.length > 0,
-    };
-
-    const updatedRoom = await this.roomsRepository.update(room.id, updates);
+    const updatedRoom = await this.roomsRepository.removeParticipant(room.id, uid);
 
     if (!updatedRoom) {
       throw new NotFoundError('Failed to update room');
@@ -146,6 +134,7 @@ export class RoomsService {
     // Soft delete by marking as inactive
     await this.roomsRepository.update(room.id, {
       isActive: false,
+      participants: [],
     });
   }
 

@@ -1,11 +1,18 @@
 export class AppError extends Error {
   public readonly statusCode: number;
   public readonly code: string;
+  public readonly details?: Record<string, unknown>;
 
-  constructor(message: string, statusCode: number, code: string = 'INTERNAL_ERROR') {
+  constructor(
+    message: string,
+    statusCode: number,
+    code: string = 'INTERNAL_ERROR',
+    details?: Record<string, unknown>
+  ) {
     super(message);
     this.statusCode = statusCode;
     this.code = code;
+    this.details = details;
     this.name = this.constructor.name;
     Error.captureStackTrace(this, this.constructor);
   }
@@ -30,8 +37,11 @@ export class UnauthorizedError extends AppError {
 }
 
 export class ConflictError extends AppError {
-  constructor(message: string = 'Resource already exists') {
-    super(message, 409, 'CONFLICT');
+  constructor(
+    message: string = 'Resource already exists',
+    details?: Record<string, unknown>
+  ) {
+    super(message, 409, 'CONFLICT', details);
   }
 }
 

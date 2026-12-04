@@ -8,10 +8,13 @@ const mockVerifyIdToken = jest.fn();
 // Mock Rooms Repository
 const mockRoomsRepository = {
   findActiveRoomByUser: jest.fn(),
+  createIfNoActiveRoomOwned: jest.fn(),
   generateUniqueRoomCode: jest.fn(),
   create: jest.fn(),
   findById: jest.fn(),
   findByRoomCode: jest.fn(),
+  addParticipant: jest.fn(),
+  removeParticipant: jest.fn(),
   update: jest.fn(),
   findByParticipant: jest.fn(),
   delete: jest.fn(),
@@ -81,9 +84,11 @@ describe('Rooms Controller Integration Tests', () => {
 
   describe('POST /api/v1/rooms', () => {
     it('should create a room successfully', async () => {
-      mockRoomsRepository.findActiveRoomByUser.mockResolvedValue(null);
       mockRoomsRepository.generateUniqueRoomCode.mockResolvedValue(mockRoomCode);
-      mockRoomsRepository.create.mockResolvedValue(mockRoom);
+      mockRoomsRepository.createIfNoActiveRoomOwned.mockResolvedValue({
+        room: mockRoom,
+        created: true,
+      });
 
       const response = await request(app)
         .post('/api/v1/rooms')
@@ -106,8 +111,12 @@ describe('Rooms Controller Integration Tests', () => {
       });
     });
 
-    it('should return 400 when user already has an active room', async () => {
-      mockRoomsRepository.findActiveRoomByUser.mockResolvedValue(mockRoom);
+    it('should return the creator active room when they try to create another', async () => {
+      mockRoomsRepository.generateUniqueRoomCode.mockResolvedValue('GHIJKL');
+      mockRoomsRepository.createIfNoActiveRoomOwned.mockResolvedValue({
+        room: mockRoom,
+        created: false,
+      });
 
       const response = await request(app)
         .post('/api/v1/rooms')
@@ -115,12 +124,17 @@ describe('Rooms Controller Integration Tests', () => {
         .send({
           videoUrl: 'https://youtube.com/watch?v=test',
         })
-        .expect(400);
+        .expect(409);
 
-      expect(response.body).toEqual({
+      expect(response.body).toMatchObject({
         success: false,
-        message: 'User is already in an active room',
-        code: 'BAD_REQUEST',
+        message: 'You already own an active room',
+        code: 'CONFLICT',
+        activeRoom: {
+          id: mockRoomId,
+          roomCode: mockRoomCode,
+          creatorUid: mockUser.uid,
+        },
       });
     });
 
@@ -234,8 +248,7 @@ describe('Rooms Controller Integration Tests', () => {
       };
 
       mockRoomsRepository.findByRoomCode.mockResolvedValue(roomToJoin);
-      mockRoomsRepository.findActiveRoomByUser.mockResolvedValue(null);
-      mockRoomsRepository.update.mockResolvedValue(updatedRoom);
+      mockRoomsRepository.addParticipant.mockResolvedValue(updatedRoom);
 
       const response = await request(app)
         .post(`/api/v1/rooms/join`)
@@ -312,10 +325,10 @@ describe('Rooms Controller Integration Tests', () => {
         .expect(200);
 
       expect(response.body.success).toBe(true);
-      expect(mockRoomsRepository.update).not.toHaveBeenCalled();
+      expect(mockRoomsRepository.addParticipant).not.toHaveBeenCalled();
     });
 
-    it('should return 400 when user is in another active room', async () => {
+    it('should allow a user who participates in another room to join this room', async () => {
       const otherRoom = {
         ...mockRoom,
         id: 'other-room',
@@ -327,18 +340,19 @@ describe('Rooms Controller Integration Tests', () => {
         participants: ['other-user'],
       });
       mockRoomsRepository.findActiveRoomByUser.mockResolvedValue(otherRoom);
+      mockRoomsRepository.addParticipant.mockResolvedValue({
+        ...mockRoom,
+        participants: ['other-user', mockUser.uid],
+      });
 
       const response = await request(app)
         .post(`/api/v1/rooms/join`)
         .set('Authorization', `Bearer ${validToken}`)
         .send({ roomCode: joinRoomCode })
-        .expect(400);
+        .expect(200);
 
-      expect(response.body).toEqual({
-        success: false,
-        message: 'You are already in another active room',
-        code: 'BAD_REQUEST',
-      });
+      expect(response.body.data.participants).toEqual(['other-user', mockUser.uid]);
+      expect(mockRoomsRepository.findActiveRoomByUser).not.toHaveBeenCalled();
     });
   });
 
@@ -356,7 +370,7 @@ describe('Rooms Controller Integration Tests', () => {
       };
 
       mockRoomsRepository.findById.mockResolvedValue(roomWithParticipants);
-      mockRoomsRepository.update.mockResolvedValue(updatedRoom);
+      mockRoomsRepository.removeParticipant.mockResolvedValue(updatedRoom);
 
       const response = await request(app)
         .post(`/api/v1/rooms/${mockRoomId}/leave`)
@@ -376,7 +390,7 @@ describe('Rooms Controller Integration Tests', () => {
 
     it('should deactivate room when last participant leaves', async () => {
       mockRoomsRepository.findById.mockResolvedValue(mockRoom);
-      mockRoomsRepository.update.mockResolvedValue({
+      mockRoomsRepository.removeParticipant.mockResolvedValue({
         ...mockRoom,
         participants: [],
         isActive: false,
@@ -427,10 +441,11 @@ describe('Rooms Controller Integration Tests', () => {
   });
 
   describe('DELETE /api/v1/rooms/:roomId', () => {
-    it('should delete a room successfully', async () => {
+    it('should deactivate a room successfully', async () => {
       mockRoomsRepository.findById.mockResolvedValue(mockRoom);
       mockRoomsRepository.update.mockResolvedValue({
         ...mockRoom,
+        participants: [],
         isActive: false,
       });
 
@@ -442,8 +457,12 @@ describe('Rooms Controller Integration Tests', () => {
       expect(response.body).toEqual({
         success: true,
         data: {
-          message: 'Room deleted successfully',
+          message: 'Room deactivated successfully',
         },
+      });
+      expect(mockRoomsRepository.update).toHaveBeenCalledWith(mockRoomId, {
+        isActive: false,
+        participants: [],
       });
     });
 
