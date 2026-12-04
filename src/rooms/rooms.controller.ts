@@ -68,7 +68,7 @@ export class RoomsController {
 
       const { roomId } = req.params;
       await this.roomsService.deleteRoom(roomId, uid);
-      res.json({ success: true, data: { message: 'Room deleted successfully' } });
+      res.json({ success: true, data: { message: 'Room deactivated successfully' } });
     } catch (err) {
       next(err);
     }

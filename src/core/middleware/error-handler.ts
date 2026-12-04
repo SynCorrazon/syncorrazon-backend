@@ -13,6 +13,7 @@ export const errorHandler = (err: Error, req: Request, res: Response, _next: Nex
   // Handle known application errors
   if (err instanceof AppError) {
     return res.status(err.statusCode).json({
+      ...(err.details ?? {}),
       success: false,
       message: err.message,
       code: err.code,
