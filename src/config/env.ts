@@ -40,4 +40,16 @@ export const config: Config = {
   },
 };
 
+const configuredCorsOrigins = config.corsOrigin
+  .split(',')
+  .map((origin) => origin.trim())
+  .filter(Boolean);
+
+export function isAllowedCorsOrigin(origin?: string): boolean {
+  if (!origin || configuredCorsOrigins.includes(origin)) return true;
+  // Allow previews for this frontend project only, not arbitrary Vercel apps.
+  return /^https:\/\/syncorrazon-frontend-[a-z0-9-]+\.vercel\.app$/i.test(origin);
+}
+
 export default config;
+
