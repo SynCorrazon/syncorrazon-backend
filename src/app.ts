@@ -5,7 +5,7 @@ import helmet from 'helmet';
 import compression from 'compression';
 import { errorHandler } from './core/middleware/error-handler.js';
 import { requestLogger } from './core/middleware/logger.js';
-import { config } from './config/env.js';
+import { config, isAllowedCorsOrigin } from './config/env.js';
 import { createAuthRouter } from './auth/auth.route.js';
 import { initializeFirebase } from './config/firebase.js';
 import { createRoomsRouter } from './rooms/rooms.route.js';
@@ -18,7 +18,7 @@ app.use(helmet());
 // CORS
 app.use(
   cors({
-    origin: config.corsOrigin,
+    origin: (origin, callback) => callback(null, isAllowedCorsOrigin(origin)),
     credentials: true,
   })
 );
@@ -49,3 +49,4 @@ app.use('/api/v1/rooms', createRoomsRouter());
 app.use(errorHandler);
 
 export default app;
+
