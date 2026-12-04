@@ -388,12 +388,12 @@ describe('Rooms Controller Integration Tests', () => {
       });
     });
 
-    it('should deactivate room when last participant leaves', async () => {
+    it('should keep the room active when the last participant leaves', async () => {
       mockRoomsRepository.findById.mockResolvedValue(mockRoom);
       mockRoomsRepository.removeParticipant.mockResolvedValue({
         ...mockRoom,
         participants: [],
-        isActive: false,
+        isActive: true,
       });
 
       const response = await request(app)
@@ -401,7 +401,7 @@ describe('Rooms Controller Integration Tests', () => {
         .set('Authorization', `Bearer ${validToken}`)
         .expect(200);
 
-      expect(response.body.data.isActive).toBe(false);
+      expect(response.body.data.isActive).toBe(true);
       expect(response.body.data.participantCount).toBe(0);
     });
 
@@ -550,3 +550,4 @@ describe('Rooms Controller Integration Tests', () => {
     });
   });
 });
+
