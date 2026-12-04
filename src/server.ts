@@ -1,7 +1,7 @@
 import { createServer } from 'http';
 import { Server } from 'socket.io';
 import app from './app.js';
-import { config } from './config/env.js';
+import { config, isAllowedCorsOrigin } from './config/env.js';
 import { logger } from './utils/logger.js';
 import { auth } from './config/firebase.js';
 import { RoomsRepository } from './rooms/rooms.repo.js';
@@ -11,7 +11,7 @@ import type { Socket } from 'socket.io';
 const httpServer = createServer(app);
 export const io = new Server(httpServer, {
   cors: {
-    origin: config.corsOrigin,
+    origin: (origin, callback) => callback(null, isAllowedCorsOrigin(origin)),
     methods: ['GET', 'POST'],
   },
 });
