@@ -16,14 +16,16 @@ export class AuthRepository extends FirestoreRepository<User, any, any> {
   }
 
   protected toCreateData(data: any): any {
+    // Firestore rejects undefined values (e.g. displayName/photoURL missing on email signups)
+    const defined = Object.fromEntries(Object.entries(data).filter(([, v]) => v !== undefined));
     return {
-      ...data,
+      ...defined,
       createdAt: new Date(),
     };
   }
 
   protected toUpdateData(data: any): any {
-    return data;
+    return Object.fromEntries(Object.entries(data).filter(([, v]) => v !== undefined));
   }
 
   async findByUid(uid: string): Promise<User | null> {

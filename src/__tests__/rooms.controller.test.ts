@@ -165,6 +165,7 @@ describe('Rooms Controller Integration Tests', () => {
 
     it('should return 404 when room not found', async () => {
       mockRoomsRepository.findById.mockResolvedValue(null);
+      mockRoomsRepository.findByRoomCode.mockResolvedValue(null);
 
       const response = await request(app)
         .get(`/api/v1/rooms/${mockRoomId}`)
@@ -301,20 +302,17 @@ describe('Rooms Controller Integration Tests', () => {
       });
     });
 
-    it('should return 400 when user is already in the room', async () => {
+    it('should return the room (idempotent) when user is already in the room', async () => {
       mockRoomsRepository.findByRoomCode.mockResolvedValue(mockRoom);
 
       const response = await request(app)
         .post(`/api/v1/rooms/join`)
         .set('Authorization', `Bearer ${validToken}`)
         .send({ roomCode: mockRoomCode })
-        .expect(400);
+        .expect(200);
 
-      expect(response.body).toEqual({
-        success: false,
-        message: 'You are already in this room',
-        code: 'BAD_REQUEST',
-      });
+      expect(response.body.success).toBe(true);
+      expect(mockRoomsRepository.update).not.toHaveBeenCalled();
     });
 
     it('should return 400 when user is in another active room', async () => {
@@ -395,6 +393,7 @@ describe('Rooms Controller Integration Tests', () => {
 
     it('should return 404 when room not found', async () => {
       mockRoomsRepository.findById.mockResolvedValue(null);
+      mockRoomsRepository.findByRoomCode.mockResolvedValue(null);
 
       const response = await request(app)
         .post(`/api/v1/rooms/${mockRoomId}/leave`)
@@ -468,6 +467,7 @@ describe('Rooms Controller Integration Tests', () => {
 
     it('should return 404 when room not found', async () => {
       mockRoomsRepository.findById.mockResolvedValue(null);
+      mockRoomsRepository.findByRoomCode.mockResolvedValue(null);
 
       const response = await request(app)
         .delete(`/api/v1/rooms/${mockRoomId}`)

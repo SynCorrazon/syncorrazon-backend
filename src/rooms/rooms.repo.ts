@@ -11,7 +11,7 @@ export class RoomsRepository extends FirestoreRepository<Room, CreateRoomData, P
       roomCode: data.roomCode,
       creatorUid: data.creatorUid,
       participants: data.participants || [],
-      videoUrl: data.youtubeUrl || null,
+      videoUrl: data.videoUrl || null,
       isActive: data.isActive ?? true,
       createdAt: data.createdAt?.toDate?.() || new Date(),
       updatedAt: data.updatedAt?.toDate?.() || new Date(),

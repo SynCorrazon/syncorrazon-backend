@@ -19,6 +19,14 @@ export class RoomsService {
     };
   }
 
+  // The frontend routes by the 6-char room code, so accept either a document id or a code
+  private async findByIdOrCode(idOrCode: string): Promise<Room | null> {
+    return (
+      (await this.roomsRepository.findById(idOrCode)) ??
+      (await this.roomsRepository.findByRoomCode(idOrCode.toUpperCase()))
+    );
+  }
+
   async createRoom(uid: string, data: CreateRoomDTO): Promise<RoomResponse> {
     // Check if user already has an active room
     const existingRoom = await this.roomsRepository.findActiveRoomByUser(uid);
@@ -40,7 +48,7 @@ export class RoomsService {
   }
 
   async getRoom(roomId: string, uid: string): Promise<RoomResponse> {
-    const room = await this.roomsRepository.findById(roomId);
+    const room = await this.findByIdOrCode(roomId);
 
     if (!room) {
       throw new NotFoundError('Room not found');
@@ -71,8 +79,9 @@ export class RoomsService {
     }
 
     // Check if user is already in this room
+    // Joining a room you're already in (e.g. the creator) is idempotent
     if (room.participants.includes(uid)) {
-      throw new BadRequestError('You are already in this room');
+      return this.toResponse(room);
     }
 
     // Check if user is in another active room
@@ -94,7 +103,7 @@ export class RoomsService {
   }
 
   async leaveRoom(roomId: string, uid: string): Promise<RoomResponse> {
-    const room = await this.roomsRepository.findById(roomId);
+    const room = await this.findByIdOrCode(roomId);
 
     if (!room) {
       throw new NotFoundError('Room not found');
@@ -123,7 +132,7 @@ export class RoomsService {
   }
 
   async deleteRoom(roomId: string, uid: string): Promise<void> {
-    const room = await this.roomsRepository.findById(roomId);
+    const room = await this.findByIdOrCode(roomId);
 
     if (!room) {
       throw new NotFoundError('Room not found');
@@ -135,7 +144,7 @@ export class RoomsService {
     }
 
     // Soft delete by marking as inactive
-    await this.roomsRepository.update(roomId, {
+    await this.roomsRepository.update(room.id, {
       isActive: false,
     });
   }
