@@ -10,6 +10,8 @@ export function initializeFirebase() {
         privateKey: process.env.FIREBASE_PRIVATE_KEY!.replace(/\\n/g, '\n'),
       }),
     });
+    // Optional fields (displayName, videoUrl, ...) may be undefined; skip them instead of throwing
+    admin.firestore().settings({ ignoreUndefinedProperties: true });
   }
 }
 
