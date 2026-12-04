@@ -3,6 +3,10 @@ import { Server } from 'socket.io';
 import app from './app.js';
 import { config } from './config/env.js';
 import { logger } from './utils/logger.js';
+import { auth } from './config/firebase.js';
+import { RoomsRepository } from './rooms/rooms.repo.js';
+import type { Room } from './rooms/rooms.types.js';
+import type { Socket } from 'socket.io';
 
 const httpServer = createServer(app);
 export const io = new Server(httpServer, {
@@ -10,6 +14,107 @@ export const io = new Server(httpServer, {
     origin: config.corsOrigin,
     methods: ['GET', 'POST'],
   },
+});
+
+type AuthenticatedSocket = Socket & {
+  data: { userId: string; userName: string; roomId?: string };
+};
+type Participant = { userId: string; userName: string };
+
+const roomsRepository = new RoomsRepository();
+const liveParticipants = new Map<string, Map<string, Participant>>();
+
+io.use(async (socket, next) => {
+  try {
+    const token = socket.handshake.auth?.token;
+    if (typeof token !== 'string' || !token) return next(new Error('Authentication required'));
+    const decoded = await auth.verifyIdToken(token);
+    (socket as AuthenticatedSocket).data.userId = decoded.uid;
+    (socket as AuthenticatedSocket).data.userName =
+      decoded.name || decoded.email?.split('@')[0] || 'Participant';
+    next();
+  } catch {
+    next(new Error('Invalid or expired session'));
+  }
+});
+
+const findActiveRoom = async (roomIdOrCode: string): Promise<Room | null> => {
+  const room = (await roomsRepository.findById(roomIdOrCode)) ||
+    (await roomsRepository.findByRoomCode(roomIdOrCode.toUpperCase()));
+  return room?.isActive ? room : null;
+};
+
+io.on('connection', (untypedSocket) => {
+  const socket = untypedSocket as AuthenticatedSocket;
+
+  socket.on('join-room', async (request: { roomId?: string } = {}) => {
+    try {
+      if (typeof request.roomId !== 'string' || !request.roomId) {
+        socket.emit('room-error', { message: 'A room code is required.' });
+        return;
+      }
+      const room = await findActiveRoom(request.roomId);
+      if (!room || !room.participants.includes(socket.data.userId)) {
+        socket.emit('room-error', { message: 'You are not an active participant in this room.' });
+        return;
+      }
+
+      const channel = `room:${room.id}`;
+      const roster = liveParticipants.get(room.id) || new Map<string, Participant>();
+      const alreadyOnline = [...roster.values()].some((person) => person.userId === socket.data.userId);
+      const participant = { userId: socket.data.userId, userName: socket.data.userName };
+      roster.set(socket.id, participant);
+      liveParticipants.set(room.id, roster);
+      socket.data.roomId = room.id;
+      await socket.join(channel);
+
+      const others = [...roster.values()].filter((person) => person.userId !== socket.data.userId);
+      socket.emit('room-joined', {
+        roomId: room.id,
+        peerId: others[0]?.userId || null,
+        isLeader: room.creatorUid === socket.data.userId,
+        participants: [
+          ...new Map<string, Participant>(
+            [...roster.values()].map(
+              (person): [string, Participant] => [person.userId, person]
+            )
+          ).values(),
+        ],
+      });
+      if (!alreadyOnline) socket.to(channel).emit('participant-joined', participant);
+    } catch (error) {
+      logger.error('Socket room join failed', error);
+      socket.emit('room-error', { message: 'Unable to join room presence.' });
+    }
+  });
+
+  socket.on('signal', (request: { roomId?: string; signal?: unknown } = {}) => {
+    const roomId = socket.data.roomId;
+    // The room is taken from the authenticated socket's validated membership,
+    // never from the client-provided room/user identifiers.
+    if (!roomId || !request.signal) return;
+    socket.to(`room:${roomId}`).emit('signal', {
+      signal: request.signal,
+      userId: socket.data.userId,
+    });
+  });
+
+  const leavePresence = async () => {
+    const roomId = socket.data.roomId;
+    if (!roomId) return;
+    const roster = liveParticipants.get(roomId);
+    const participant = roster?.get(socket.id);
+    roster?.delete(socket.id);
+    socket.data.roomId = undefined;
+    await socket.leave(`room:${roomId}`);
+    if (roster?.size === 0) liveParticipants.delete(roomId);
+    else if (participant && ![...(roster?.values() || [])].some((person) => person.userId === participant.userId)) {
+      io.to(`room:${roomId}`).emit('participant-left', participant);
+    }
+  };
+
+  socket.on('leave-room', () => { void leavePresence(); });
+  socket.on('disconnect', () => { void leavePresence(); });
 });
 const PORT = config.port;
 
@@ -26,3 +131,4 @@ process.on('SIGTERM', () => {
     process.exit(0);
   });
 });
+
