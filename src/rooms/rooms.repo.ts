@@ -1,3 +1,4 @@
+import admin from 'firebase-admin';
 import { FirestoreRepository } from '../core/repository/firestore.repo.js';
 import type { Room, CreateRoomDTO, CreateRoomData } from './rooms.types.js';
 
@@ -137,3 +138,4 @@ export class RoomsRepository extends FirestoreRepository<Room, CreateRoomData, P
     throw new Error('Failed to generate unique room code');
   }
 }
+
