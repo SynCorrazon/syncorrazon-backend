@@ -76,7 +76,8 @@ export class RoomsRepository extends FirestoreRepository<Room, CreateRoomData, P
 
       const participants = room.participants.filter((participant) => participant !== uid);
       const updatedAt = new Date();
-      const isActive = room.isActive && participants.length > 0;
+      // Leaving only changes membership. Room closure is an explicit creator action.
+      const isActive = room.isActive;
       transaction.update(roomRef, { participants, isActive, updatedAt });
       return { ...room, participants, isActive, updatedAt };
     });
