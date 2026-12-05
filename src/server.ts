@@ -19,7 +19,7 @@ export const io = new Server(httpServer, {
 });
 
 type AuthenticatedSocket = Socket & {
-  data: { userId: string; userName: string; roomId?: string };
+  data: { userId: string; userName: string; roomId?: string; isLeader?: boolean };
 };
 type Participant = { userId: string; userName: string };
 
@@ -69,6 +69,7 @@ io.on('connection', (untypedSocket) => {
       roster.set(socket.id, participant);
       liveParticipants.set(room.id, roster);
       socket.data.roomId = room.id;
+      socket.data.isLeader = room.creatorUid === socket.data.userId;
       await socket.join(channel);
 
       const others = [...roster.values()].filter((person) => person.userId !== socket.data.userId);
@@ -76,6 +77,7 @@ io.on('connection', (untypedSocket) => {
         roomId: room.id,
         peerId: others[0]?.userId || null,
         isLeader: room.creatorUid === socket.data.userId,
+        leaderId: room.creatorUid,
         participants: [
           ...new Map<string, Participant>(
             [...roster.values()].map(
@@ -84,7 +86,12 @@ io.on('connection', (untypedSocket) => {
           ).values(),
         ],
       });
-      if (!alreadyOnline) socket.to(channel).emit('participant-joined', participant);
+      // Always announce a fresh socket: a refreshed tab must re-establish its
+      // peer connections even if the old socket for the same user is still listed.
+      socket.to(channel).emit('participant-joined', participant);
+      logger.info(
+        `join-room ${room.roomCode}: ${participant.userName} (${alreadyOnline ? 'rejoin' : 'new'}), online=${roster.size}`
+      );
 
       try {
         const messages = await roomsChatRepository.listRecent(room.id);
@@ -99,15 +106,47 @@ io.on('connection', (untypedSocket) => {
     }
   });
 
-  socket.on('signal', (request: { roomId?: string; signal?: unknown } = {}) => {
+  socket.on('signal', (request: { signal?: unknown; to?: unknown } = {}) => {
     const roomId = socket.data.roomId;
-    // The room is taken from the authenticated socket's validated membership,
-    // never from the client-provided room/user identifiers.
-    if (!roomId || !request.signal) return;
-    socket.to(`room:${roomId}`).emit('signal', {
-      signal: request.signal,
-      userId: socket.data.userId,
-    });
+    // The room comes from the authenticated socket's validated membership, never
+    // from client-provided identifiers. The target must be in that same room.
+    if (!roomId || !request.signal || typeof request.to !== 'string') return;
+    const roster = liveParticipants.get(roomId);
+    if (!roster) return;
+    let delivered = 0;
+    for (const [socketId, person] of roster) {
+      if (person.userId === request.to) {
+        io.to(socketId).emit('signal', {
+          signal: request.signal,
+          userId: socket.data.userId,
+        });
+        delivered++;
+      }
+    }
+    const kind = (request.signal as { type?: string }).type || 'candidate';
+    logger.info(`signal ${kind} ${socket.data.userName} -> ${request.to} delivered=${delivered}`);
+  });
+
+  // Playback sync commands (play/pause/seek/heartbeat) are relayed by the server
+  // so sync works on every network, with no peer-to-peer/NAT traversal needed.
+  // Only the room leader may drive playback.
+  const SYNC_TYPES = new Set(['play', 'pause', 'seek', 'heartbeat']);
+  socket.on('sync:command', (command: { type?: unknown; timestamp?: unknown } = {}) => {
+    const roomId = socket.data.roomId;
+    if (!roomId || !socket.data.isLeader) return;
+    if (
+      typeof command?.type !== 'string' ||
+      !SYNC_TYPES.has(command.type) ||
+      typeof command.timestamp !== 'number' ||
+      !Number.isFinite(command.timestamp)
+    ) {
+      return;
+    }
+    const message = { type: command.type, timestamp: command.timestamp };
+    const channel = socket.to(`room:${roomId}`);
+    // Heartbeats are disposable; play/pause/seek must arrive.
+    if (command.type === 'heartbeat') channel.volatile.emit('sync:command', message);
+    else channel.emit('sync:command', message);
   });
 
   socket.on(
