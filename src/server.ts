@@ -5,6 +5,8 @@ import { config, isAllowedCorsOrigin } from './config/env.js';
 import { logger } from './utils/logger.js';
 import { auth } from './config/firebase.js';
 import { RoomsRepository } from './rooms/rooms.repo.js';
+import { RoomsChatRepository } from './rooms/rooms.chat.repo.js';
+import type { ChatMessage } from './rooms/rooms.chat.repo.js';
 import type { Room } from './rooms/rooms.types.js';
 import type { Socket } from 'socket.io';
 
@@ -22,6 +24,7 @@ type AuthenticatedSocket = Socket & {
 type Participant = { userId: string; userName: string };
 
 const roomsRepository = new RoomsRepository();
+const roomsChatRepository = new RoomsChatRepository();
 const liveParticipants = new Map<string, Map<string, Participant>>();
 
 io.use(async (socket, next) => {
@@ -82,6 +85,14 @@ io.on('connection', (untypedSocket) => {
         ],
       });
       if (!alreadyOnline) socket.to(channel).emit('participant-joined', participant);
+
+      try {
+        const messages = await roomsChatRepository.listRecent(room.id);
+        socket.emit('chat:history', messages);
+      } catch (error) {
+        logger.error('Unable to load room chat history', error);
+        socket.emit('chat:error', { message: 'Chat history is temporarily unavailable.' });
+      }
     } catch (error) {
       logger.error('Socket room join failed', error);
       socket.emit('room-error', { message: 'Unable to join room presence.' });
@@ -98,6 +109,50 @@ io.on('connection', (untypedSocket) => {
       userId: socket.data.userId,
     });
   });
+
+  socket.on(
+    'chat:send',
+    async (
+      request: { text?: unknown } = {},
+      acknowledge?: (response: {
+        success: boolean;
+        message?: ChatMessage;
+        error?: string;
+      }) => void
+    ) => {
+      const reply = (response: {
+        success: boolean;
+        message?: ChatMessage;
+        error?: string;
+      }) => acknowledge?.(response);
+
+      try {
+        const roomId = socket.data.roomId;
+        const text = typeof request.text === 'string' ? request.text.trim() : '';
+        if (!roomId || !text || text.length > 500) {
+          reply({ success: false, error: 'Enter a message up to 500 characters.' });
+          return;
+        }
+
+        const room = await roomsRepository.findById(roomId);
+        if (!room?.isActive || !room.participants.includes(socket.data.userId)) {
+          reply({ success: false, error: 'You are no longer a participant in this room.' });
+          return;
+        }
+
+        const message = await roomsChatRepository.create(room.id, {
+          text,
+          userId: socket.data.userId,
+          userName: socket.data.userName,
+        });
+        io.to(`room:${room.id}`).emit('chat:message', message);
+        reply({ success: true, message });
+      } catch (error) {
+        logger.error('Unable to send room chat message', error);
+        reply({ success: false, error: 'Message could not be sent. Please try again.' });
+      }
+    }
+  );
 
   const leavePresence = async () => {
     const roomId = socket.data.roomId;
@@ -131,4 +186,5 @@ process.on('SIGTERM', () => {
     process.exit(0);
   });
 });
+
 
