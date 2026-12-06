@@ -13,7 +13,7 @@ export class RoomsController {
   async createRoom(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const uid = req.user!.uid;
-      const { youtubeUrl: videoUrl } = req.body;
+      const { videoUrl } = req.body;
       const data: CreateRoomDTO = { videoUrl };
 
       const room = await this.roomsService.createRoom(uid, data);
