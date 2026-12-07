@@ -8,15 +8,6 @@ import type {
 export const SUPPORT_REPORT_RETENTION_DAYS = 90;
 const REFERENCE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
-export interface StoredSupportReport extends SupportReportReceipt {
-  userId: string;
-  category: CreateSupportReportInput['category'];
-  description: string;
-  pagePath: string | null;
-  roomCode: string | null;
-  expiresAt: Date;
-}
-
 export class SupportReportsRepository {
   private readonly collection = admin.firestore().collection('supportReports');
 
@@ -39,56 +30,50 @@ export class SupportReportsRepository {
       now.getTime() + SUPPORT_REPORT_RETENTION_DAYS * 24 * 60 * 60 * 1000
     );
 
-    // Firestore document IDs are random and the public reference is generated
-    // independently. Retry on the extremely unlikely reference collision.
+    // Use the reference as the document ID and Firestore create() so uniqueness
+    // is enforced atomically, including concurrent submissions.
     for (let attempt = 0; attempt < 3; attempt += 1) {
       const reference = this.generateReference();
-      const existing = await this.collection
-        .where('reference', '==', reference)
-        .limit(1)
-        .get();
-      if (!existing.empty) continue;
+      try {
+        await this.collection.doc(reference).create({
+          reference,
+          userId,
+          category: input.category,
+          description: input.description,
+          pagePath: input.pagePath || null,
+          roomCode: input.roomCode || null,
+          status: 'received',
+          createdAt: admin.firestore.Timestamp.fromDate(now),
+          expiresAt: admin.firestore.Timestamp.fromDate(expiresAt),
+        });
 
-      const document = this.collection.doc();
-      await document.create({
-        reference,
-        userId,
-        category: input.category,
-        description: input.description,
-        pagePath: input.pagePath || null,
-        roomCode: input.roomCode || null,
-        status: 'received',
-        createdAt: admin.firestore.Timestamp.fromDate(now),
-        expiresAt: admin.firestore.Timestamp.fromDate(expiresAt),
-      });
-
-      return {
-        reference,
-        status: 'received',
-        retentionDays: SUPPORT_REPORT_RETENTION_DAYS,
-        createdAt: now.toISOString(),
-      };
+        return {
+          reference,
+          status: 'received',
+          retentionDays: SUPPORT_REPORT_RETENTION_DAYS,
+          createdAt: now.toISOString(),
+        };
+      } catch (error) {
+        const code = (error as { code?: number | string })?.code;
+        if (code !== 6 && code !== 'already-exists') throw error;
+      }
     }
 
-    throw new Error('Unable to allocate a support reference');
+    throw new Error('Unable to allocate a unique support reference');
   }
 
   async findByReferenceForUser(
     reference: string,
     userId: string
   ): Promise<SupportReportReceipt | null> {
-    const snapshot = await this.collection
-      .where('reference', '==', reference)
-      .where('userId', '==', userId)
-      .limit(1)
-      .get();
-    if (snapshot.empty) return null;
+    const document = await this.collection.doc(reference).get();
+    if (!document.exists || document.data()?.userId !== userId) return null;
 
-    const data = snapshot.docs[0].data();
+    const data = document.data()!;
     const createdAt = data.createdAt?.toDate?.() as Date | undefined;
     return {
       reference: String(data.reference),
-      status: data.status === 'received' ? 'received' : 'received',
+      status: 'received',
       retentionDays: SUPPORT_REPORT_RETENTION_DAYS,
       createdAt: createdAt?.toISOString() || new Date().toISOString(),
     };
