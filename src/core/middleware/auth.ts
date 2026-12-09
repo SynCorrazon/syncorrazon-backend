@@ -1,6 +1,7 @@
 import type { NextFunction, Request, Response } from 'express';
 import { UnauthorizedError } from '../errors/custom-errors.js';
 import { auth } from '../../config/firebase.js';
+import { ForbiddenError } from '../errors/custom-errors.js';
 
 export async function authMiddleware(
   req: Request,
@@ -28,6 +29,7 @@ export async function authMiddleware(
       email: decodedToken.email,
       name: decodedToken.name,
       picture: decodedToken.picture,
+      admin: decodedToken.admin === true,
     };
 
     next();
@@ -38,4 +40,18 @@ export async function authMiddleware(
       next(new UnauthorizedError('Invalid or expired token'));
     }
   }
+}
+
+/** Must be mounted after authMiddleware. The role comes only from a verified
+ * Firebase ID token; client-side route guards are never an authorization boundary. */
+export function requireAdmin(
+  req: Request,
+  _res: Response,
+  next: NextFunction
+): void {
+  if (req.user?.admin !== true) {
+    next(new ForbiddenError('Administrator access required'));
+    return;
+  }
+  next();
 }
