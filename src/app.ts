@@ -9,6 +9,7 @@ import { config, isAllowedCorsOrigin } from './config/env.js';
 import { createAuthRouter } from './auth/auth.route.js';
 import { initializeFirebase } from './config/firebase.js';
 import { createRoomsRouter } from './rooms/rooms.route.js';
+import { createSupportReportsRouter } from './support/support-reports.route.js';
 
 const app: Express = express();
 
@@ -27,7 +28,7 @@ initializeFirebase();
 app.use(compression());
 
 // Body parsing
-app.use(express.json());
+app.use(express.json({ limit: '16kb' }));
 app.use(express.urlencoded({ extended: true }));
 
 // Logging
@@ -44,9 +45,9 @@ app.get('/health', (req, res) => {
 
 app.use('/api/v1/auth', createAuthRouter());
 app.use('/api/v1/rooms', createRoomsRouter());
+app.use('/api/v1/support-reports', createSupportReportsRouter());
 
 // Error handling (must be last)
 app.use(errorHandler);
 
 export default app;
-

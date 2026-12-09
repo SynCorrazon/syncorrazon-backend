@@ -13,16 +13,14 @@ export interface Config {
   };
 }
 
+// These three settings have safe defaults. Only Firebase Admin credentials
+// are required to start the API.
 const requiredEnvVars = [
-  'NODE_ENV',
-  'PORT',
-  'CORS_ORIGIN',
   'FIREBASE_PROJECT_ID',
   'FIREBASE_PRIVATE_KEY',
   'FIREBASE_CLIENT_EMAIL',
 ];
 
-// Validate required environment variables
 for (const envVar of requiredEnvVars) {
   if (!process.env[envVar]) {
     throw new Error(`Missing required environment variable: ${envVar}`);
@@ -52,4 +50,3 @@ export function isAllowedCorsOrigin(origin?: string): boolean {
 }
 
 export default config;
-
