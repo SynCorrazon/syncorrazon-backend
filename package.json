@@ -7,6 +7,7 @@
     "build": "tsc",
     "start": "node dist/server.js",
     "dev": "tsx watch src/server.ts",
+    "admin:grant": "tsx scripts/grant-admin-claims.ts",
     "lint": "eslint . --ext .ts",
     "format": "prettier --write .",
     "test": "NODE_OPTIONS=--experimental-vm-modules jest --config jest.config.js",
