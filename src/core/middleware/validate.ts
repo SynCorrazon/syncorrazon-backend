@@ -26,7 +26,14 @@ export function validate(schemas: ValidationSchemas) {
           throw new BadRequestError(message);
         }
 
-        req[property] = value;
+        // Express 5 exposes req.query as a getter-only property, so assigning throws.
+        // Redefine it on the request instance so downstream handlers see the validated value.
+        Object.defineProperty(req, property, {
+          value,
+          writable: true,
+          configurable: true,
+          enumerable: true,
+        });
       }
 
       next();
