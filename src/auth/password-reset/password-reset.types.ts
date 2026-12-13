@@ -1,7 +1,6 @@
 export interface PasswordResetEmail {
   to: string;
   resetUrl: string;
-  expiresInMinutes: number;
 }
 
 export interface PasswordResetEmailProvider {

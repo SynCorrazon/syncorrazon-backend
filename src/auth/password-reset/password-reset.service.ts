@@ -1,8 +1,6 @@
 import { auth } from '../../config/firebase.js';
 import type { PasswordResetEmailProvider } from './password-reset.types.js';
 
-const RESET_LINK_EXPIRY_MINUTES = 60;
-
 export class PasswordResetService {
   constructor(
     private readonly emailProvider: PasswordResetEmailProvider,
@@ -30,7 +28,6 @@ export class PasswordResetService {
     await this.emailProvider.sendPasswordResetEmail({
       to: user.email || email,
       resetUrl,
-      expiresInMinutes: RESET_LINK_EXPIRY_MINUTES,
     });
   }
 }
