@@ -71,7 +71,5 @@ export class AuthController {
 
 export function registerAuthRoutes(router: Router, authController: AuthController): void {
   router.post('/', authController.signupOrLogin.bind(authController));
-  router.post('/password-reset/request', authController.requestPasswordReset.bind(authController));
-
   router.get('/me', authController.getProfile.bind(authController));
 }
