@@ -18,3 +18,9 @@ export interface PasswordResetOptions {
   frontendUrl: string;
   tokenTtlMinutes: number;
 }
+
+export interface PasswordResetEmailConfig {
+  resendApiKey?: string;
+  fromEmail?: string;
+  frontendUrl?: string;
+}
