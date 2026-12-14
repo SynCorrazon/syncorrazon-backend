@@ -83,6 +83,28 @@ export class RoomsController {
       next(err);
     }
   }
+
+  async getUnreadChatCount(
+    req: Request<RoomParams>,
+    res: Response,
+    next: NextFunction
+  ): Promise<void> {
+    try {
+      const count = await this.roomsService.getUnreadChatCount(req.params.roomId, req.user!.uid);
+      res.json({ success: true, data: { unreadCount: count } });
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  async markChatRead(req: Request<RoomParams>, res: Response, next: NextFunction): Promise<void> {
+    try {
+      await this.roomsService.markChatRead(req.params.roomId, req.user!.uid);
+      res.json({ success: true, data: { markedRead: true } });
+    } catch (err) {
+      next(err);
+    }
+  }
 }
 
 export function registerRoomRoutes(router: Router, roomsController: RoomsController): void {
@@ -96,6 +118,20 @@ export function registerRoomRoutes(router: Router, roomsController: RoomsControl
   );
 
   router.get('/', authMiddleware, roomsController.getUserRooms.bind(roomsController));
+
+  router.get(
+    '/:roomId/chat/unread-count',
+    authMiddleware,
+    validate({ params: roomParamsSchema }),
+    roomsController.getUnreadChatCount.bind(roomsController)
+  );
+
+  router.post(
+    '/:roomId/chat/read',
+    authMiddleware,
+    validate({ params: roomParamsSchema }),
+    roomsController.markChatRead.bind(roomsController)
+  );
 
   router.get(
     '/:roomId',
