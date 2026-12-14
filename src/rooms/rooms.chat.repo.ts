@@ -19,10 +19,7 @@ export class RoomsChatRepository {
     return admin.firestore().collection('rooms').doc(roomId).collection('messages');
   }
 
-  private readReceipt(
-    roomId: string,
-    userId: string
-  ): FirebaseFirestore.DocumentReference {
+  private readReceipt(roomId: string, userId: string): FirebaseFirestore.DocumentReference {
     return admin.firestore()
       .collection('rooms')
       .doc(roomId)
@@ -62,18 +59,16 @@ export class RoomsChatRepository {
 
   async getUnreadCount(roomId: string, userId: string): Promise<number> {
     const receiptRef = this.readReceipt(roomId, userId);
-    const lastReadAt = await admin
-      .firestore()
-      .runTransaction(async (transaction) => {
-        const receipt = await transaction.get(receiptRef);
-        if (!receipt.exists) {
-          transaction.create(receiptRef, {
-            lastReadAt: admin.firestore.FieldValue.serverTimestamp(),
-          });
-          return null;
-        }
-        return receipt.data()?.lastReadAt?.toDate?.() || null;
-      });
+    const lastReadAt = await admin.firestore().runTransaction(async (transaction) => {
+      const receipt = await transaction.get(receiptRef);
+      if (!receipt.exists) {
+        transaction.create(receiptRef, {
+          lastReadAt: admin.firestore.FieldValue.serverTimestamp(),
+        });
+        return null;
+      }
+      return receipt.data()?.lastReadAt?.toDate?.() || null;
+    });
 
     // A first visit establishes a baseline; historical messages are not unread.
     if (!lastReadAt) return 0;
