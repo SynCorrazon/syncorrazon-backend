@@ -587,7 +587,10 @@ describe('Rooms Controller Integration Tests', () => {
     });
 
     it('does not expose chat read state to non-participants', async () => {
-      mockRoomsRepository.findById.mockResolvedValue({ ...mockRoom, participants: ['another-user'] });
+      mockRoomsRepository.findById.mockResolvedValue({
+        ...mockRoom,
+        participants: ['another-user'],
+      });
 
       await request(app)
         .get(`/api/v1/rooms/${mockRoomId}/chat/unread-count`)
