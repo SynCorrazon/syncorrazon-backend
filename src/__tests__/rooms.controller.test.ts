@@ -601,4 +601,3 @@ describe('Rooms Controller Integration Tests', () => {
     });
   });
 });
-

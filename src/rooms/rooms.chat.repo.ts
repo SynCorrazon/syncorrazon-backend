@@ -20,7 +20,8 @@ export class RoomsChatRepository {
   }
 
   private readReceipt(roomId: string, userId: string): FirebaseFirestore.DocumentReference {
-    return admin.firestore()
+    return admin
+      .firestore()
       .collection('rooms')
       .doc(roomId)
       .collection('chatReadReceipts')
@@ -88,4 +89,3 @@ export class RoomsChatRepository {
     );
   }
 }
-
