@@ -10,6 +10,7 @@
     "admin:grant": "tsx scripts/grant-admin-claims.ts",
     "lint": "eslint . --ext .ts",
     "format": "prettier --write .",
+    "format:room-tests": "prettier --write src/__tests__/rooms.controller.test.ts",
     "test": "NODE_OPTIONS=--experimental-vm-modules jest --config jest.config.js",
     "test:watch": "NODE_OPTIONS=--experimental-vm-modules jest --config jest.config.js --watch",
     "test:coverage": "NODE_OPTIONS=--experimental-vm-modules jest --config jest.config.js --coverage"
