@@ -20,6 +20,11 @@ const mockRoomsRepository = {
   delete: jest.fn(),
 };
 
+const mockRoomsChatRepository = {
+  getUnreadCount: jest.fn(),
+  markRead: jest.fn(),
+};
+
 // Mock Auth Repository (needed for auth middleware)
 const mockAuthRepository = {
   findByUid: jest.fn(),
@@ -45,6 +50,10 @@ jest.unstable_mockModule('../rooms/rooms.repo.js', () => ({
   RoomsRepository: jest.fn().mockImplementation(() => mockRoomsRepository),
 }));
 
+jest.unstable_mockModule('../rooms/rooms.chat.repo.js', () => ({
+  RoomsChatRepository: jest.fn().mockImplementation(() => mockRoomsChatRepository),
+}));
+
 const { createTestApp, mockUser, mockDatabaseUser } = await import('./mocks/utils/test-helpers.js');
 
 describe('Rooms Controller Integration Tests', () => {
@@ -66,6 +75,8 @@ describe('Rooms Controller Integration Tests', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
+    mockRoomsChatRepository.getUnreadCount.mockResolvedValue(3);
+    mockRoomsChatRepository.markRead.mockResolvedValue(undefined);
     app = createTestApp();
 
     // Default auth mock - authenticated user
@@ -547,6 +558,43 @@ describe('Rooms Controller Integration Tests', () => {
         success: true,
         data: [],
       });
+    });
+  });
+
+  describe('chat read state', () => {
+    it('returns the unread message count for a room participant', async () => {
+      mockRoomsRepository.findById.mockResolvedValue(mockRoom);
+
+      const response = await request(app)
+        .get(`/api/v1/rooms/${mockRoomId}/chat/unread-count`)
+        .set('Authorization', `Bearer ${validToken}`)
+        .expect(200);
+
+      expect(response.body).toEqual({ success: true, data: { unreadCount: 3 } });
+      expect(mockRoomsChatRepository.getUnreadCount).toHaveBeenCalledWith(mockRoomId, mockUser.uid);
+    });
+
+    it('marks chat as read for a room participant', async () => {
+      mockRoomsRepository.findById.mockResolvedValue(mockRoom);
+
+      const response = await request(app)
+        .post(`/api/v1/rooms/${mockRoomId}/chat/read`)
+        .set('Authorization', `Bearer ${validToken}`)
+        .expect(200);
+
+      expect(response.body).toEqual({ success: true, data: { markedRead: true } });
+      expect(mockRoomsChatRepository.markRead).toHaveBeenCalledWith(mockRoomId, mockUser.uid);
+    });
+
+    it('does not expose chat read state to non-participants', async () => {
+      mockRoomsRepository.findById.mockResolvedValue({ ...mockRoom, participants: ['another-user'] });
+
+      await request(app)
+        .get(`/api/v1/rooms/${mockRoomId}/chat/unread-count`)
+        .set('Authorization', `Bearer ${validToken}`)
+        .expect(403);
+
+      expect(mockRoomsChatRepository.getUnreadCount).not.toHaveBeenCalled();
     });
   });
 });

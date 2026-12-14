@@ -5,10 +5,14 @@ import {
   NotFoundError,
 } from '../core/errors/custom-errors.js';
 import type { RoomsRepository } from './rooms.repo.js';
+import type { RoomsChatRepository } from './rooms.chat.repo.js';
 import type { Room, CreateRoomDTO, RoomResponse } from './rooms.types.js';
 
 export class RoomsService {
-  constructor(private readonly roomsRepository: RoomsRepository) {}
+  constructor(
+    private readonly roomsRepository: RoomsRepository,
+    private readonly roomsChatRepository: RoomsChatRepository
+  ) {}
 
   private toResponse(room: Room): RoomResponse {
     return {
@@ -141,5 +145,15 @@ export class RoomsService {
   async getUserRooms(uid: string): Promise<RoomResponse[]> {
     const rooms = await this.roomsRepository.findByParticipant(uid);
     return rooms.map((room) => this.toResponse(room));
+  }
+
+  async getUnreadChatCount(roomId: string, uid: string): Promise<number> {
+    const room = await this.getRoom(roomId, uid);
+    return this.roomsChatRepository.getUnreadCount(room.id, uid);
+  }
+
+  async markChatRead(roomId: string, uid: string): Promise<void> {
+    const room = await this.getRoom(roomId, uid);
+    await this.roomsChatRepository.markRead(room.id, uid);
   }
 }
