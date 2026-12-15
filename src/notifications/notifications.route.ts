@@ -4,7 +4,6 @@ import admin from 'firebase-admin';
 import { authMiddleware } from '../core/middleware/auth.js';
 
 const router = Router();
-const db = admin.firestore();
 const tokenId = (token: string) => createHash('sha256').update(token).digest('hex');
 
 router.put('/push-token', authMiddleware, async (req, res, next) => {
@@ -16,7 +15,7 @@ router.put('/push-token', authMiddleware, async (req, res, next) => {
     }
 
     const uid = req.user!.uid;
-    await db.collection('users').doc(uid).collection('pushTokens').doc(tokenId(token)).set({
+    await admin.firestore().collection('users').doc(uid).collection('pushTokens').doc(tokenId(token)).set({
       token,
       platform: 'web',
       updatedAt: admin.firestore.FieldValue.serverTimestamp(),
