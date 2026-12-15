@@ -7,6 +7,7 @@ import {
 import type { RoomsRepository } from './rooms.repo.js';
 import type { RoomsChatRepository } from './rooms.chat.repo.js';
 import type { Room, CreateRoomDTO, RoomResponse } from './rooms.types.js';
+import { sendRoomJoinPush } from '../notifications/room-push.js';
 
 export class RoomsService {
   constructor(
@@ -72,7 +73,7 @@ export class RoomsService {
     return this.toResponse(room);
   }
 
-  async joinRoom(roomCode: string, uid: string): Promise<RoomResponse> {
+  async joinRoom(roomCode: string, uid: string, participantName = 'Someone'): Promise<RoomResponse> {
     // Find room by code
     const room = await this.roomsRepository.findByRoomCode(roomCode);
 
@@ -99,6 +100,11 @@ export class RoomsService {
     if (!updatedRoom.isActive) {
       throw new BadRequestError('Room is no longer active');
     }
+
+    // Push delivery is best-effort and must never prevent a successful room join.
+    void sendRoomJoinPush(room.creatorUid, room.id, room.roomCode, participantName).catch((error) => {
+      console.error('Unable to send room-join push notification:', error);
+    });
 
     return this.toResponse(updatedRoom);
   }
