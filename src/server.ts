@@ -9,6 +9,7 @@ import { RoomsChatRepository } from './rooms/rooms.chat.repo.js';
 import type { ChatMessage } from './rooms/rooms.chat.repo.js';
 import type { Room } from './rooms/rooms.types.js';
 import type { Socket } from 'socket.io';
+import { addRoomPresence, removeRoomPresence } from './notifications/room-presence.js';
 
 const httpServer = createServer(app);
 export const io = new Server(httpServer, {
@@ -63,11 +64,15 @@ io.on('connection', (untypedSocket) => {
       }
 
       const channel = `room:${room.id}`;
+      if (socket.data.roomId && socket.data.roomId !== room.id) {
+        removeRoomPresence(socket.data.userId, socket.data.roomId);
+      }
       const roster = liveParticipants.get(room.id) || new Map<string, Participant>();
       const alreadyOnline = [...roster.values()].some((person) => person.userId === socket.data.userId);
       const participant = { userId: socket.data.userId, userName: socket.data.userName };
       roster.set(socket.id, participant);
       liveParticipants.set(room.id, roster);
+      if (socket.data.roomId !== room.id) addRoomPresence(socket.data.userId, room.id);
       socket.data.roomId = room.id;
       socket.data.isLeader = room.creatorUid === socket.data.userId;
       await socket.join(channel);
@@ -196,6 +201,7 @@ io.on('connection', (untypedSocket) => {
   const leavePresence = async () => {
     const roomId = socket.data.roomId;
     if (!roomId) return;
+    removeRoomPresence(socket.data.userId, roomId);
     const roster = liveParticipants.get(roomId);
     const participant = roster?.get(socket.id);
     roster?.delete(socket.id);
