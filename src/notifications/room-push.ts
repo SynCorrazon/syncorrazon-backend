@@ -1,7 +1,6 @@
 import admin from 'firebase-admin';
 import { isUserPresentInRoom } from './room-presence.js';
 
-const db = admin.firestore();
 const TOKEN_COLLECTION = 'pushTokens';
 
 export async function sendRoomJoinPush(
@@ -13,7 +12,7 @@ export async function sendRoomJoinPush(
   // The existing in-room toast is sufficient when the host is already there.
   if (isUserPresentInRoom(creatorUid, roomId)) return;
 
-  const tokenSnapshot = await db.collection('users').doc(creatorUid).collection(TOKEN_COLLECTION).get();
+  const tokenSnapshot = await admin.firestore().collection('users').doc(creatorUid).collection(TOKEN_COLLECTION).get();
   if (tokenSnapshot.empty) return;
 
   const tokenDocuments = tokenSnapshot.docs;
