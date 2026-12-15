@@ -43,7 +43,8 @@ export class RoomsController {
         throw new BadRequestError('Room code is required');
       }
 
-      const room = await this.roomsService.joinRoom(roomCode, uid);
+      const participantName = req.user?.name || req.user?.email?.split('@')[0] || 'Someone';
+      const room = await this.roomsService.joinRoom(roomCode, uid, participantName);
       res.json({ success: true, data: room });
     } catch (err) {
       next(err);
