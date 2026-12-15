@@ -28,11 +28,10 @@ export async function sendRoomJoinPush(
         body: `${participantName} has joined your room.`,
         roomId,
         roomCode,
-        url: `/watch/${encodeURIComponent(roomCode)}`,
+        url: `/room/${encodeURIComponent(roomCode)}`,
       },
       webpush: {
         headers: { Urgency: 'high' },
-        fcmOptions: { link: `/watch/${encodeURIComponent(roomCode)}` },
       },
     });
 
