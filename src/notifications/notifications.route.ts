@@ -35,7 +35,7 @@ router.delete('/push-token', authMiddleware, async (req, res, next) => {
       return;
     }
 
-    await db.collection('users').doc(req.user!.uid).collection('pushTokens').doc(tokenId(token)).delete();
+    await admin.firestore().collection('users').doc(req.user!.uid).collection('pushTokens').doc(tokenId(token)).delete();
     res.status(200).json({ success: true, data: { removed: true } });
   } catch (error) {
     next(error);
