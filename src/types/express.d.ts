@@ -9,6 +9,8 @@ declare global {
         email?: string;
         name?: string;
         picture?: string;
+        /** Set by authMiddleware when single-session enforcement is on. */
+        sessionId?: string;
         [key: string]: any;
       };
     }

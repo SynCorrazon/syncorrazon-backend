@@ -9,6 +9,8 @@ export interface Config {
   resendApiKey?: string;
   emailFrom?: string;
   frontendUrl?: string;
+  /** Limit signed-in devices per plan. Set ENFORCE_SINGLE_SESSION=false to disable (staged rollout). */
+  enforceSingleSession: boolean;
   firebase: {
     projectId: string;
     privateKey: string;
@@ -37,6 +39,7 @@ export const config: Config = {
   resendApiKey: process.env.RESEND_API_KEY,
   emailFrom: process.env.EMAIL_FROM,
   frontendUrl: process.env.FRONTEND_URL,
+  enforceSingleSession: process.env.ENFORCE_SINGLE_SESSION !== 'false',
   firebase: {
     projectId: process.env.FIREBASE_PROJECT_ID!,
     privateKey: process.env.FIREBASE_PRIVATE_KEY!.replace(/\\n/g, '\n'),

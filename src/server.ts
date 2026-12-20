@@ -9,6 +9,8 @@ import { RoomsChatRepository } from './rooms/rooms.chat.repo.js';
 import type { ChatMessage } from './rooms/rooms.chat.repo.js';
 import type { Room } from './rooms/rooms.types.js';
 import type { Socket } from 'socket.io';
+import { sessionsService, sessionNotifier, sessionRoom } from './sessions/index.js';
+import { AppError } from './core/errors/custom-errors.js';
 
 const httpServer = createServer(app);
 export const io = new Server(httpServer, {
@@ -18,8 +20,10 @@ export const io = new Server(httpServer, {
   },
 });
 
+sessionNotifier.attach(io);
+
 type AuthenticatedSocket = Socket & {
-  data: { userId: string; userName: string; roomId?: string; isLeader?: boolean };
+  data: { userId: string; userName: string; sessionId?: string; roomId?: string; isLeader?: boolean };
 };
 type Participant = { userId: string; userName: string };
 
@@ -28,17 +32,29 @@ const roomsChatRepository = new RoomsChatRepository();
 const liveParticipants = new Map<string, Map<string, Participant>>();
 
 io.use(async (socket, next) => {
+  let decoded;
   try {
     const token = socket.handshake.auth?.token;
     if (typeof token !== 'string' || !token) return next(new Error('Authentication required'));
-    const decoded = await auth.verifyIdToken(token);
-    (socket as AuthenticatedSocket).data.userId = decoded.uid;
-    (socket as AuthenticatedSocket).data.userName =
-      decoded.name || decoded.email?.split('@')[0] || 'Participant';
-    next();
+    decoded = await auth.verifyIdToken(token);
   } catch {
-    next(new Error('Invalid or expired session'));
+    return next(new Error('Invalid or expired session'));
   }
+
+  try {
+    // Same device-session rule as the REST API: a socket from a displaced device is refused.
+    const sessionId =
+      typeof socket.handshake.auth?.sessionId === 'string' ? socket.handshake.auth.sessionId : undefined;
+    await sessionsService.validate(decoded.uid, sessionId);
+    (socket as AuthenticatedSocket).data.sessionId = sessionId;
+  } catch (error) {
+    return next(new Error(error instanceof AppError ? error.code : 'SESSION_INVALID'));
+  }
+
+  (socket as AuthenticatedSocket).data.userId = decoded.uid;
+  (socket as AuthenticatedSocket).data.userName =
+    decoded.name || decoded.email?.split('@')[0] || 'Participant';
+  next();
 });
 
 const findActiveRoom = async (roomIdOrCode: string): Promise<Room | null> => {
@@ -49,6 +65,9 @@ const findActiveRoom = async (roomIdOrCode: string): Promise<Room | null> => {
 
 io.on('connection', (untypedSocket) => {
   const socket = untypedSocket as AuthenticatedSocket;
+
+  // Lets the server address this device directly (takeover prompts, forced sign-out).
+  if (socket.data.sessionId) void socket.join(sessionRoom(socket.data.sessionId));
 
   socket.on('join-room', async (request: { roomId?: string } = {}) => {
     try {
