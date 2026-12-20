@@ -1,5 +1,6 @@
 import { FirestoreRepository } from '../core/repository/firestore.repo.js';
 import type { User } from './auth.types.js';
+import { DEFAULT_PLAN, isPlanId } from '../plans/plans.config.js';
 
 export class AuthRepository extends FirestoreRepository<User, any, any> {
   protected readonly collectionName = 'users';
@@ -11,6 +12,7 @@ export class AuthRepository extends FirestoreRepository<User, any, any> {
       email: data.email,
       displayName: data.displayName,
       photoURL: data.photoURL,
+      plan: isPlanId(data.plan) ? data.plan : DEFAULT_PLAN,
       createdAt: data.createdAt?.toDate?.() || new Date(),
     };
   }
@@ -20,6 +22,7 @@ export class AuthRepository extends FirestoreRepository<User, any, any> {
     const defined = Object.fromEntries(Object.entries(data).filter(([, v]) => v !== undefined));
     return {
       ...defined,
+      plan: DEFAULT_PLAN,
       createdAt: new Date(),
     };
   }
