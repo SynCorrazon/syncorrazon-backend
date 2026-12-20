@@ -7,6 +7,9 @@ process.env.FIREBASE_CLIENT_EMAIL = 'test@test-project.iam.gserviceaccount.com';
 process.env.FIREBASE_PRIVATE_KEY =
   '-----BEGIN PRIVATE KEY-----\\ntest-private-key\\n-----END PRIVATE KEY-----';
 
+// Existing controller tests predate device sessions; the sessions suite enables enforcement itself.
+process.env.ENFORCE_SINGLE_SESSION = 'false';
+
 // Mock Firebase
 jest.mock('../config/firebase.js', () => ({
   auth: {

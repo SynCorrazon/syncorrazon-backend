@@ -10,6 +10,7 @@ import { createAuthRouter } from './auth/auth.route.js';
 import { initializeFirebase } from './config/firebase.js';
 import { createRoomsRouter } from './rooms/rooms.route.js';
 import { createSupportReportsRouter } from './support/support-reports.route.js';
+import { createSessionsRouter } from './sessions/sessions.route.js';
 import { createRoomReviewsRouter } from './room-reviews/room-reviews.route.js';
 
 const app: Express = express();
@@ -45,6 +46,7 @@ app.get('/health', (req, res) => {
 });
 
 app.use('/api/v1/auth', createAuthRouter());
+app.use('/api/v1/sessions', createSessionsRouter());
 app.use('/api/v1/rooms', createRoomsRouter());
 app.use('/api/v1/support-reports', createSupportReportsRouter());
 app.use('/api/v1/room-reviews', createRoomReviewsRouter());
